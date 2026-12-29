@@ -1,6 +1,7 @@
 package com.rotationcontroller.app;
 
 import android.service.quicksettings.Tile;
+import android.graphics.drawable.Icon;
 import android.service.quicksettings.TileService;
 
 public class RotationTileService extends TileService {
@@ -18,11 +19,7 @@ public class RotationTileService extends TileService {
         } else {
             RotationService.setMode(this, RotationService.MODE_AUTO);
         }
-        if (getQsTile() != null) {
-            getQsTile().setState(active ? Tile.STATE_INACTIVE : Tile.STATE_ACTIVE);
-            getQsTile().setLabel(active ? "Rotation off" : "Auto rotation");
-            getQsTile().updateTile();
-        }
+        updateTile();
     }
 
     @Override public void onTileAdded() {
@@ -38,6 +35,9 @@ public class RotationTileService extends TileService {
                 .getString(RotationService.KEY_MODE, RotationService.MODE_AUTO);
         getQsTile().setState(active ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         getQsTile().setLabel(active ? RotationService.labelForMode(mode) : "Rotation off");
+        getQsTile().setIcon(Icon.createWithResource(this,
+                active ? R.drawable.dozzzr_active : R.drawable.dozzzr_inactive));
         getQsTile().updateTile();
+        RotationService.updateLauncherIcon(this, active);
     }
 }
