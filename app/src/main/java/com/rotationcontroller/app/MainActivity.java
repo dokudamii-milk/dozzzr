@@ -328,6 +328,7 @@ public class MainActivity extends Activity {
     private void refreshStatus() {
         boolean active = prefs.getBoolean(RotationService.KEY_ACTIVE, false);
         String mode = prefs.getString(RotationService.KEY_MODE, RotationService.MODE_AUTO);
+        RotationService.updateLauncherIcon(this, active);
         statusText.setText(active ? "●  " + RotationService.labelForMode(mode)
                 : "○  Rotation inactive");
         statusText.setTextColor(active ? Color.rgb(112, 220, 160) : text);
