@@ -1,21 +1,24 @@
 # dozzzr — Rotation Controller
 
-A native Android app for sensor-driven screen rotation.
+A native Android app for sensor-driven global screen rotation.
 
-## Current version
+## Current implementation
 
-- Android 8.0+ (API 26+)
-- Compiles against Android SDK 36
+- Android 8.0+ (API 26+), compile SDK 36
 - Four physical orientations, including reverse portrait
 - Foreground service while active
 - Dark, scrollable interface
-- Does not request notification permission on app launch
+- No notification runtime permission prompt on app launch
+- Optional AccessibilityService compatibility helper that re-applies the global rotation setting after foreground-window changes
 
-## How it works and limitations
+## Permissions
 
-The app uses Android's `WRITE_SETTINGS` special access to update the global `USER_ROTATION` and `ACCELEROMETER_ROTATION` settings based on the device orientation sensor.
+1. Grant **Modify system settings** so the app can update Android's global rotation settings.
+2. Optionally enable **Rotation Controller compatibility** under Android Accessibility settings. This is used only to observe foreground-window changes and reassert global rotation.
 
-Apps that explicitly lock their own orientation can still override the global setting. This initial version does not yet implement accessibility-based per-app overrides. Some protected system screens may also ignore rotation requests.
+## Important Android limitation
+
+A normal third-party app cannot force another app to ignore an explicit requested-orientation lock. The accessibility helper is best-effort: it can re-apply global rotation after app/window changes, but apps that hard-lock portrait/landscape and protected system surfaces may still refuse to rotate. It is not a privileged system app and does not use root.
 
 ## Build
 
@@ -23,6 +26,6 @@ Apps that explicitly lock their own orientation can still override the global se
 gradle assembleDebug
 ```
 
-The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-GitHub Actions builds the debug APK and uploads it as a workflow artifact.
+GitHub Actions builds and uploads the debug APK as a workflow artifact.
