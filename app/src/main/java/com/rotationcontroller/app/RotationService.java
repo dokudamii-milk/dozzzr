@@ -6,6 +6,8 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.ComponentName;
+import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
@@ -66,6 +68,23 @@ public class RotationService extends Service {
         context.stopService(new Intent(context, RotationService.class));
     }
 
+    static void updateLauncherIcon(Context context, boolean active) {
+        PackageManager pm = context.getPackageManager();
+        ComponentName inactive = new ComponentName(context, LauncherInactive.class);
+        ComponentName running = new ComponentName(context, LauncherActive.class);
+        int enabled = PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        int disabled = PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        try {
+            // Enable the destination first so the launcher always has one visible entry.
+            pm.setComponentEnabledSetting(active ? running : inactive, enabled,
+                    PackageManager.DONT_KILL_APP);
+            pm.setComponentEnabledSetting(active ? inactive : running, disabled,
+                    PackageManager.DONT_KILL_APP);
+        } catch (IllegalArgumentException ignored) {
+            // Keep the app usable if a launcher implementation rejects alias updates.
+        }
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -106,6 +125,7 @@ public class RotationService extends Service {
                 .putBoolean(KEY_ACTIVE, true)
                 .apply();
 
+        updateLauncherIcon(this, true);
         startNotification(activeMode);
         refreshQuickSettingsTile();
         return START_STICKY;
@@ -268,6 +288,7 @@ public class RotationService extends Service {
         stopOrientationListener();
         restoreOriginalSettings();
         prefs.edit().putBoolean(KEY_ACTIVE, false).apply();
+        updateLauncherIcon(this, false);
         refreshQuickSettingsTile();
         super.onDestroy();
     }
