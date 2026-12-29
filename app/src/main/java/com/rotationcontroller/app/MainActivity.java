@@ -212,6 +212,8 @@ public class MainActivity extends Activity {
     }
 
     private void stopRotation() {
+        getSharedPreferences("rotation_controller", MODE_PRIVATE)
+                .edit().putBoolean("compatibility_enabled", false).apply();
         stopService(new Intent(this, RotationService.class));
         refreshStatus();
     }
