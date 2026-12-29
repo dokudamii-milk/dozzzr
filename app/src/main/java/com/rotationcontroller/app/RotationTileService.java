@@ -35,8 +35,11 @@ public class RotationTileService extends TileService {
                 .getString(RotationService.KEY_MODE, RotationService.MODE_AUTO);
         getQsTile().setState(active ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         getQsTile().setLabel(active ? RotationService.labelForMode(mode) : "Rotation off");
-        getQsTile().setIcon(Icon.createWithResource(this,
-                active ? R.drawable.dozzzr_active : R.drawable.dozzzr_inactive));
+        int iconId = getResources().getIdentifier(
+                active ? "dozzzr_active" : "dozzzr_inactive",
+                "drawable", getPackageName());
+        if (iconId == 0) iconId = android.R.drawable.ic_menu_rotate;
+        getQsTile().setIcon(Icon.createWithResource(this, iconId));
         getQsTile().updateTile();
         RotationService.updateLauncherIcon(this, active);
     }
