@@ -14,6 +14,29 @@ android {
         versionName '1.1'
     }
 
+    // GitHub Actions uses the same persistent keystore for every APK.
+    // Local builds continue using the machine's normal Android debug key.
+    signingConfigs {
+        stableUpdate {
+            def keystorePath = System.getenv('ROTATION_KEYSTORE_PATH')
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ROTATION_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ROTATION_KEY_ALIAS')
+                keyPassword System.getenv('ROTATION_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            def keystorePath = System.getenv('ROTATION_KEYSTORE_PATH')
+            if (keystorePath) {
+                signingConfig signingConfigs.stableUpdate
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
