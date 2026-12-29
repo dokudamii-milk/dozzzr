@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(this);
-        title.setText("Rotation Controller");
+        title.setText("dozzzr");
         title.setTextColor(text);
         title.setTextSize(24);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
         root.addView(quickTitle, quickTitleParams);
 
         TextView quickInfo = detailText();
-        quickInfo.setText("Add the Rotation Controller tile from your phone's Quick Settings edit screen. Tap it to start or stop Auto rotation without opening this app.");
+        quickInfo.setText("Add the dozzzr tile from your phone's Quick Settings edit screen. Tap it to start or stop Auto rotation without opening this app.");
         root.addView(quickInfo, matchWrap());
 
         TextView addTile = button("Add Quick Settings tile", surface, outline, text, false);
@@ -234,7 +234,7 @@ public class MainActivity extends Activity {
             }
             statusBar.requestAddTileService(
                     component,
-                    "Rotation Controller",
+                    "dozzzr",
                     Icon.createWithResource(this, android.R.drawable.ic_menu_rotate),
                     getMainExecutor(),
                     result -> {
@@ -247,7 +247,7 @@ public class MainActivity extends Activity {
                     });
         } else {
             Toast.makeText(this,
-                    "Swipe down twice, tap Edit, then drag Rotation Controller into active tiles.",
+                    "Swipe down twice, tap Edit, then drag dozzzr into active tiles.",
                     Toast.LENGTH_LONG).show();
         }
     }
