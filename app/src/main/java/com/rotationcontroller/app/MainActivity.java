@@ -2,16 +2,20 @@ package com.rotationcontroller.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ComponentName;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.service.quicksettings.TileService;
+import android.widget.Toast;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -153,6 +157,11 @@ public class MainActivity extends Activity {
         quickInfo.setText("Add the Rotation Controller tile from your phone's Quick Settings edit screen. Tap it to start or stop Auto rotation without opening this app.");
         root.addView(quickInfo, matchWrap());
 
+        TextView addTile = button("Add Quick Settings tile", surface, outline, text, false);
+        LinearLayout.LayoutParams addTileParams = buttonParams(10);
+        root.addView(addTile, addTileParams);
+        addTile.setOnClickListener(v -> requestQuickSettingsTile());
+
         TextView homeTitle = sectionHeading("WHOLE-DEVICE ROTATION");
         LinearLayout.LayoutParams homeTitleParams = matchWrap();
         homeTitleParams.topMargin = dp(20);
@@ -212,6 +221,30 @@ public class MainActivity extends Activity {
             for (int i = 0; i < group.getChildCount(); i++) {
                 updateModeButtons(group.getChildAt(i));
             }
+        }
+    }
+
+    private void requestQuickSettingsTile() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ComponentName component = new ComponentName(this, RotationTileService.class);
+            TileService.requestAddTileService(
+                    this,
+                    component,
+                    "Rotation Controller",
+                    Icon.createWithResource(this, android.R.drawable.ic_menu_rotate),
+                    getMainExecutor(),
+                    result -> {
+                        if (result == TileService.ADD_TILE_RESULT_TILE_ADDED
+                                || result == TileService.ADD_TILE_RESULT_TILE_ALREADY_ADDED) {
+                            Toast.makeText(this, "Quick Settings tile is ready.", Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(this, "Tile was not added. You can add it from Control Center edit.", Toast.LENGTH_LONG).show();
+                        }
+                    });
+        } else {
+            Toast.makeText(this,
+                    "Swipe down twice, tap Edit, then drag Rotation Controller into active tiles.",
+                    Toast.LENGTH_LONG).show();
         }
     }
 
