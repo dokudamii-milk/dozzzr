@@ -1,6 +1,7 @@
 package com.rotationcontroller.app;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -9,6 +10,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -16,63 +18,62 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
-
     private TextView statusText;
-    private TextView permissionText;
+    private TextView writeStatus;
+    private TextView accessibilityStatus;
     private SharedPreferences prefs;
 
-    private final int background = Color.rgb(15, 18, 28);
-    private final int panel = Color.rgb(29, 35, 50);
-    private final int blue = Color.rgb(64, 145, 255);
+    private final int bg = Color.rgb(15, 18, 28);
+    private final int card = Color.rgb(29, 35, 50);
+    private final int blue = Color.rgb(55, 125, 235);
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        prefs = getSharedPreferences("rotation_controller", MODE_PRIVATE);
-        buildInterface();
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = getSharedPreferences(RotationService.PREFS, MODE_PRIVATE);
+        buildUi();
     }
 
-    private void buildInterface() {
-        ScrollView scrollView = new ScrollView(this);
-        scrollView.setFillViewport(true);
-        scrollView.setBackgroundColor(background);
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void buildUi() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(bg);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 28, 24, 24);
-        root.setBackgroundColor(background);
-        scrollView.addView(root, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
+        root.setPadding(dp(20), dp(22), dp(20), dp(24));
+        root.setBackgroundColor(bg);
+        scroll.addView(root, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(this);
         title.setText("Rotation Controller");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(26);
-        title.setGravity(Gravity.CENTER);
+        title.setTextSize(25);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
-        root.addView(title, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 72
-        ));
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, matchWrap());
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Automatic screen orientation");
+        subtitle.setText("Physical sensor · four directions");
         subtitle.setTextColor(Color.LTGRAY);
         subtitle.setTextSize(14);
         subtitle.setGravity(Gravity.CENTER);
-        root.addView(subtitle);
+        LinearLayout.LayoutParams subParams = matchWrap();
+        subParams.topMargin = dp(5);
+        root.addView(subtitle, subParams);
 
         LinearLayout statusCard = new LinearLayout(this);
         statusCard.setOrientation(LinearLayout.VERTICAL);
         statusCard.setGravity(Gravity.CENTER);
-        statusCard.setPadding(15, 22, 15, 22);
-        statusCard.setBackgroundColor(panel);
-
-        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 142
-        );
-        cardParams.setMargins(0, 28, 0, 16);
+        statusCard.setPadding(dp(16), dp(20), dp(16), dp(20));
+        statusCard.setBackgroundColor(card);
+        LinearLayout.LayoutParams cardParams = matchWrap();
+        cardParams.topMargin = dp(22);
+        cardParams.bottomMargin = dp(16);
         root.addView(statusCard, cardParams);
 
         statusText = new TextView(this);
@@ -80,110 +81,126 @@ public class MainActivity extends Activity {
         statusText.setTextSize(22);
         statusText.setTypeface(null, android.graphics.Typeface.BOLD);
         statusText.setGravity(Gravity.CENTER);
-        statusCard.addView(statusText);
+        statusCard.addView(statusText, matchWrap());
 
-        permissionText = new TextView(this);
-        permissionText.setTextColor(Color.LTGRAY);
-        permissionText.setTextSize(13);
-        permissionText.setGravity(Gravity.CENTER);
-        permissionText.setPadding(0, 12, 0, 0);
-        root.addView(permissionText);
+        writeStatus = detailText();
+        statusCard.addView(writeStatus, matchWrap());
+        accessibilityStatus = detailText();
+        LinearLayout.LayoutParams accessParams = matchWrap();
+        accessParams.topMargin = dp(7);
+        statusCard.addView(accessibilityStatus, accessParams);
 
-        Button permissionButton = createButton("Open system settings access");
-        permissionButton.setOnClickListener(v -> openSettingsPermission());
-        root.addView(permissionButton);
+        Button writeButton = button("Grant system settings access");
+        writeButton.setOnClickListener(v -> openWriteSettings());
+        root.addView(writeButton, buttonParams(12));
 
-        Button startButton = createButton("START AUTO SENSOR");
-        startButton.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(blue)
-        );
-        startButton.setOnClickListener(v -> startRotation());
-        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 58
-        );
-        buttonParams.setMargins(0, 24, 0, 10);
-        root.addView(startButton, buttonParams);
+        Button accessibilityButton = button("Enable app compatibility helper");
+        accessibilityButton.setOnClickListener(v ->
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        root.addView(accessibilityButton, buttonParams(8));
 
-        Button stopButton = createButton("STOP ROTATION");
-        stopButton.setOnClickListener(v -> {
+        Button start = button("START AUTO SENSOR");
+        start.setBackgroundTintList(android.content.res.ColorStateList.valueOf(blue));
+        start.setOnClickListener(v -> startRotation());
+        root.addView(start, buttonParams(18));
+
+        Button stop = button("STOP ROTATION");
+        stop.setOnClickListener(v -> {
             stopService(new Intent(this, RotationService.class));
-            statusText.setText("STOPPING...");
-            statusText.postDelayed(this::updateStatus, 350);
+            statusText.setText("STOPPING…");
+            statusText.postDelayed(this::refreshStatus, 500);
         });
-        root.addView(stopButton, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 58
-        ));
+        root.addView(stop, buttonParams(8));
 
-        TextView info = new TextView(this);
-        info.setText(
-                "\nSupports portrait, reverse portrait, landscape and reverse landscape.\n\n" +
-                "The service follows the phone's physical orientation while it is running.\n\n" +
-                "Some apps and system screens enforce their own orientation. Android may not " +
-                "allow this app to override those app-specific locks."
-        );
-        info.setTextColor(Color.GRAY);
-        info.setTextSize(13);
-        info.setGravity(Gravity.CENTER);
-        info.setPadding(4, 28, 4, 12);
-        root.addView(info);
+        TextView explanation = new TextView(this);
+        explanation.setText("Keep the sensor service running for automatic rotation. " +
+                "The optional compatibility helper reapplies the chosen rotation when " +
+                "apps or windows change. Android still prevents ordinary apps from " +
+                "overriding another app that explicitly locks its orientation.");
+        explanation.setTextColor(Color.LTGRAY);
+        explanation.setTextSize(13);
+        explanation.setGravity(Gravity.CENTER);
+        explanation.setLineSpacing(dp(3), 1.0f);
+        LinearLayout.LayoutParams infoParams = matchWrap();
+        infoParams.topMargin = dp(18);
+        root.addView(explanation, infoParams);
 
-        setContentView(scrollView);
-        updateStatus();
+        setContentView(scroll);
+        refreshStatus();
     }
 
-    private Button createButton(String label) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(13);
-        button.setAllCaps(false);
-        button.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(panel)
-        );
-        return button;
+    private TextView detailText() {
+        TextView view = new TextView(this);
+        view.setTextColor(Color.LTGRAY);
+        view.setTextSize(13);
+        view.setGravity(Gravity.CENTER);
+        return view;
+    }
+
+    private LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private LinearLayout.LayoutParams buttonParams(int topMarginDp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
+        p.topMargin = dp(topMarginDp);
+        return p;
+    }
+
+    private Button button(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(13);
+        b.setAllCaps(false);
+        b.setMinHeight(dp(54));
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(card));
+        return b;
     }
 
     private void startRotation() {
         if (!Settings.System.canWrite(this)) {
-            openSettingsPermission();
+            openWriteSettings();
             return;
         }
-
-        Intent serviceIntent = new Intent(this, RotationService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent);
-        } else {
-            startService(serviceIntent);
-        }
-
-        statusText.setText("STARTING...");
-        statusText.postDelayed(this::updateStatus, 500);
+        Intent service = new Intent(this, RotationService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service);
+        else startService(service);
+        statusText.setText("STARTING…");
+        statusText.postDelayed(this::refreshStatus, 700);
     }
 
-    private void openSettingsPermission() {
-        Intent intent = new Intent(
-                Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                Uri.parse("package:" + getPackageName())
-        );
+    private void openWriteSettings() {
+        Intent intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                Uri.parse("package:" + getPackageName()));
         startActivity(intent);
     }
 
-    private void updateStatus() {
-        boolean active = prefs.getBoolean("active", false);
-        boolean permitted = Settings.System.canWrite(this);
-        statusText.setText(active ? "● ACTIVE" : "○ INACTIVE");
-        permissionText.setText(
-                permitted
-                        ? "System settings access: granted"
-                        : "System settings access is required to control rotation"
-        );
+    private boolean isAccessibilityEnabled() {
+        String enabled = Settings.Secure.getString(getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (enabled == null) return false;
+        String expected = new ComponentName(this, RotationAccessibilityService.class)
+                .flattenToString();
+        for (String item : enabled.split(":")) {
+            if (expected.equalsIgnoreCase(item)) return true;
+        }
+        return false;
     }
 
-    @Override
-    protected void onResume() {
+    private void refreshStatus() {
+        boolean active = prefs.getBoolean(RotationService.KEY_ACTIVE, false);
+        statusText.setText(active ? "● ROTATION ACTIVE" : "○ ROTATION STOPPED");
+        writeStatus.setText("System settings access: " +
+                (Settings.System.canWrite(this) ? "Granted" : "Not granted"));
+        accessibilityStatus.setText("Compatibility helper: " +
+                (isAccessibilityEnabled() ? "Enabled" : "Optional · not enabled"));
+    }
+
+    @Override protected void onResume() {
         super.onResume();
-        if (statusText != null) {
-            updateStatus();
-        }
+        if (statusText != null) refreshStatus();
     }
 }
