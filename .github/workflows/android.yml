@@ -23,7 +23,27 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
+      # A stable key is required so Android accepts each APK as an update.
+      - name: Restore persistent signing key
+        env:
+          ROTATION_KEYSTORE_BASE64: ${{ secrets.ROTATION_KEYSTORE_BASE64 }}
+          ROTATION_KEYSTORE_PASSWORD: ${{ secrets.ROTATION_KEYSTORE_PASSWORD }}
+          ROTATION_KEY_ALIAS: ${{ secrets.ROTATION_KEY_ALIAS }}
+          ROTATION_KEY_PASSWORD: ${{ secrets.ROTATION_KEY_PASSWORD }}
+        run: |
+          test -n "$ROTATION_KEYSTORE_BASE64" || {
+            echo "::error::Add the four ROTATION_KEYSTORE_* repository secrets before building update APKs."
+            exit 1
+          }
+          echo "$ROTATION_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/rotation-controller-update.jks"
+          {
+            echo "ROTATION_KEYSTORE_PATH=$RUNNER_TEMP/rotation-controller-update.jks"
+            echo "ROTATION_KEYSTORE_PASSWORD=$ROTATION_KEYSTORE_PASSWORD"
+            echo "ROTATION_KEY_ALIAS=$ROTATION_KEY_ALIAS"
+            echo "ROTATION_KEY_PASSWORD=$ROTATION_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build updateable debug APK
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Upload debug APK
