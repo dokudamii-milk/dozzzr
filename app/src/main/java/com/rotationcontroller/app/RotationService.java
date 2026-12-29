@@ -18,6 +18,7 @@ public class RotationService extends Service {
 
     private static final String CHANNEL_ID = "rotation_service";
     private static final int NOTIFICATION_ID = 1001;
+    private static final int ORIENTATION_HYSTERESIS_DEGREES = 35;
 
     private OrientationEventListener orientationListener;
     private SharedPreferences prefs;
@@ -26,45 +27,50 @@ public class RotationService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-
         prefs = getSharedPreferences("rotation_controller", MODE_PRIVATE);
-
         createNotificationChannel();
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-
         if (!Settings.System.canWrite(this)) {
-            stopSelf();
+            stopSelf(startId);
             return START_NOT_STICKY;
         }
 
-        startNotification();
+        // Avoid creating multiple sensor listeners if Start is tapped repeatedly.
+        if (orientationListener != null && orientationListener.canDetectOrientation()) {
+            return START_STICKY;
+        }
 
+        startNotification();
         saveOriginalSettings();
 
-        // Let our sensor listener control rotation.
-        Settings.System.putInt(
+        boolean rotationLocked = Settings.System.putInt(
                 getContentResolver(),
                 Settings.System.ACCELEROMETER_ROTATION,
                 0
         );
 
+        if (!rotationLocked) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+
         orientationListener = new OrientationEventListener(this) {
             @Override
             public void onOrientationChanged(int orientation) {
-
                 if (orientation == ORIENTATION_UNKNOWN) {
                     return;
                 }
 
-                // Convert sensor degrees into one of four rotations.
-                int rotation = ((orientation + 45) / 90) % 4;
-
-                if (rotation != lastRotation) {
-                    lastRotation = rotation;
-                    applyRotation(rotation);
+                int candidate = ((orientation + 45) / 90) % 4;
+                if (lastRotation == -1 || candidate == lastRotation ||
+                        isCloseToRotationCenter(orientation, candidate)) {
+                    if (candidate != lastRotation) {
+                        lastRotation = candidate;
+                        applyRotation(candidate);
+                    }
                 }
             }
         };
@@ -73,14 +79,20 @@ public class RotationService extends Service {
             orientationListener.enable();
             prefs.edit().putBoolean("active", true).apply();
         } else {
-            stopSelf();
+            stopSelf(startId);
         }
 
-        return START_NOT_STICKY;
+        return START_STICKY;
+    }
+
+    private boolean isCloseToRotationCenter(int orientation, int rotation) {
+        int center = rotation * 90;
+        int difference = Math.abs(orientation - center);
+        difference = Math.min(difference, 360 - difference);
+        return difference <= ORIENTATION_HYSTERESIS_DEGREES;
     }
 
     private void saveOriginalSettings() {
-
         if (prefs.getBoolean("original_saved", false)) {
             return;
         }
@@ -90,22 +102,21 @@ public class RotationService extends Service {
                 Settings.System.ACCELEROMETER_ROTATION,
                 1
         );
-
         int originalRotation = Settings.System.getInt(
                 getContentResolver(),
                 Settings.System.USER_ROTATION,
                 Surface.ROTATION_0
         );
 
+        // Persist the snapshot before changing either system setting.
         prefs.edit()
                 .putInt("original_auto", originalAuto)
                 .putInt("original_rotation", originalRotation)
                 .putBoolean("original_saved", true)
-                .apply();
+                .commit();
     }
 
     private void applyRotation(int rotation) {
-
         Settings.System.putInt(
                 getContentResolver(),
                 Settings.System.USER_ROTATION,
@@ -114,67 +125,55 @@ public class RotationService extends Service {
     }
 
     private void restoreOriginalSettings() {
-
-        if (!prefs.getBoolean("original_saved", false)) {
+        if (!prefs.getBoolean("original_saved", false) ||
+                !Settings.System.canWrite(this)) {
             return;
         }
 
-        Settings.System.putInt(
+        boolean rotationRestored = Settings.System.putInt(
                 getContentResolver(),
                 Settings.System.USER_ROTATION,
                 prefs.getInt("original_rotation", Surface.ROTATION_0)
         );
-
-        Settings.System.putInt(
+        boolean autoRestored = Settings.System.putInt(
                 getContentResolver(),
                 Settings.System.ACCELEROMETER_ROTATION,
                 prefs.getInt("original_auto", 1)
         );
 
-        prefs.edit()
-                .putBoolean("original_saved", false)
-                .apply();
-    }
-
-    private void createNotificationChannel() {
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID,
-                    "Rotation Controller",
-                    NotificationManager.IMPORTANCE_LOW
-            );
-
-            channel.setDescription("Keeps automatic screen rotation active.");
-
-            NotificationManager manager =
-                    getSystemService(NotificationManager.class);
-
-            manager.createNotificationChannel(channel);
+        if (rotationRestored && autoRestored) {
+            prefs.edit().putBoolean("original_saved", false).commit();
         }
     }
 
+    private void createNotificationChannel() {
+        NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID,
+                "Rotation Controller",
+                NotificationManager.IMPORTANCE_LOW
+        );
+        channel.setDescription("Keeps automatic screen rotation active.");
+
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(channel);
+    }
+
     private void startNotification() {
-
         Intent openIntent = new Intent(this, MainActivity.class);
-
         PendingIntent pendingIntent = PendingIntent.getActivity(
                 this,
                 0,
                 openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT |
-                        PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        Notification notification =
-                new Notification.Builder(this, CHANNEL_ID)
-                        .setContentTitle("Rotation Controller")
-                        .setContentText("Automatically following phone orientation")
-                        .setSmallIcon(android.R.drawable.ic_menu_rotate)
-                        .setContentIntent(pendingIntent)
-                        .setOngoing(true)
-                        .build();
+        Notification notification = new Notification.Builder(this, CHANNEL_ID)
+                .setContentTitle("Rotation Controller")
+                .setContentText("Automatically following phone orientation")
+                .setSmallIcon(android.R.drawable.ic_menu_rotate)
+                .setContentIntent(pendingIntent)
+                .setOngoing(true)
+                .build();
 
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(
@@ -189,9 +188,9 @@ public class RotationService extends Service {
 
     @Override
     public void onDestroy() {
-
         if (orientationListener != null) {
             orientationListener.disable();
+            orientationListener = null;
         }
 
         restoreOriginalSettings();
