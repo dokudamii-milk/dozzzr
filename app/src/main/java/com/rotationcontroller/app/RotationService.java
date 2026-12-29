@@ -221,7 +221,7 @@ public class RotationService extends Service {
 
     private void createNotificationChannel() {
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
-                "Rotation Controller", NotificationManager.IMPORTANCE_LOW);
+                "dozzzr", NotificationManager.IMPORTANCE_LOW);
         channel.setDescription("Keeps the selected screen rotation mode active.");
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
@@ -237,7 +237,7 @@ public class RotationService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         Notification notification = new Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("Rotation Controller")
+                .setContentTitle("dozzzr")
                 .setContentText("Mode: " + labelForMode(mode))
                 .setSmallIcon(android.R.drawable.ic_menu_rotate)
                 .setContentIntent(pending)
