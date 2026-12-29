@@ -1,6 +1,7 @@
 package com.rotationcontroller.app;
 
 import android.app.Activity;
+import android.app.StatusBarManager;
 import android.content.Intent;
 import android.content.ComponentName;
 import android.content.SharedPreferences;
@@ -14,7 +15,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.service.quicksettings.TileService;
 import android.widget.Toast;
 import android.view.Gravity;
 import android.view.View;
@@ -227,15 +227,19 @@ public class MainActivity extends Activity {
     private void requestQuickSettingsTile() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ComponentName component = new ComponentName(this, RotationTileService.class);
-            TileService.requestAddTileService(
-                    this,
+            StatusBarManager statusBar = getSystemService(StatusBarManager.class);
+            if (statusBar == null) {
+                Toast.makeText(this, "Quick Settings tile API is unavailable on this device.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            statusBar.requestAddTileService(
                     component,
                     "Rotation Controller",
                     Icon.createWithResource(this, android.R.drawable.ic_menu_rotate),
                     getMainExecutor(),
                     result -> {
-                        if (result == TileService.ADD_TILE_RESULT_TILE_ADDED
-                                || result == TileService.ADD_TILE_RESULT_TILE_ALREADY_ADDED) {
+                        if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED
+                                || result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
                             Toast.makeText(this, "Quick Settings tile is ready.", Toast.LENGTH_LONG).show();
                         } else {
                             Toast.makeText(this, "Tile was not added. You can add it from Control Center edit.", Toast.LENGTH_LONG).show();
