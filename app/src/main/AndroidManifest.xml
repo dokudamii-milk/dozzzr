@@ -6,7 +6,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="Rotation Controller"
+        android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
 
@@ -28,6 +28,19 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Monitor physical device orientation and update the user's global rotation setting." />
+        </service>
+
+        <service
+            android:name=".RotationCompatibilityService"
+            android:label="Rotation Controller compatibility"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/rotation_accessibility_service" />
         </service>
     </application>
 </manifest>
