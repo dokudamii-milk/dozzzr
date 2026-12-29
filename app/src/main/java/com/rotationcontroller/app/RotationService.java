@@ -58,8 +58,9 @@ public class RotationService extends Service {
                 if (quadrant != lastQuadrant &&
                         (lastQuadrant == -1 || isNearCenter(orientation, quadrant))) {
                     lastQuadrant = quadrant;
-                    // Sensor orientation 90/270 is opposite the Surface rotation
-                    // enum direction on portrait-natural devices such as Redmi 10.
+                    // Map the sensor's left/right landscape quadrants to the corresponding
+                    // display rotations. The landscape mapping is intentionally
+                    // mirrored from the previous build to correct Redmi 10 behaviour.
                     int surfaceRotation = mapSensorQuadrant(quadrant);
                     if (Settings.System.putInt(getContentResolver(),
                             Settings.System.USER_ROTATION, surfaceRotation)) {
@@ -82,9 +83,9 @@ public class RotationService extends Service {
     static int mapSensorQuadrant(int quadrant) {
         switch (quadrant & 3) {
             case 0: return Surface.ROTATION_0;
-            case 1: return Surface.ROTATION_270;
+            case 1: return Surface.ROTATION_90;
             case 2: return Surface.ROTATION_180;
-            default: return Surface.ROTATION_90;
+            default: return Surface.ROTATION_270;
         }
     }
 
