@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.IBinder;
 import android.provider.Settings;
 import android.service.quicksettings.TileService;
+import android.view.OrientationEventListener;
 import android.view.Surface;
 
 public class RotationService extends Service {
@@ -33,9 +34,14 @@ public class RotationService extends Service {
 
     private static final String CHANNEL_ID = "rotation_service";
     private static final int NOTIFICATION_ID = 1001;
+    private static final int REVERSE_PORTRAIT_CENTER = 180;
+    private static final int REVERSE_PORTRAIT_ENTER = 35;
+    private static final int REVERSE_PORTRAIT_EXIT = 55;
 
     private SharedPreferences prefs;
     private String activeMode = MODE_AUTO;
+    private OrientationEventListener orientationListener;
+    private boolean reversePortraitOverride = false;
 
     static String labelForMode(String mode) {
         if (MODE_PORTRAIT.equals(mode)) return "Portrait";
@@ -112,11 +118,14 @@ public class RotationService extends Service {
     }
 
     private boolean applyMode(String mode) {
+        stopOrientationListener();
+        reversePortraitOverride = false;
+
         if (MODE_AUTO.equals(mode)) {
-            // Let Android's own display policy and sensor stack choose orientation.
-            // This is important on launchers that only rotate when global auto-rotate is ON.
-            return Settings.System.putInt(getContentResolver(),
+            boolean enabled = Settings.System.putInt(getContentResolver(),
                     Settings.System.ACCELEROMETER_ROTATION, 1);
+            if (enabled) startAutoOrientationListener();
+            return enabled;
         }
 
         int rotation;
@@ -138,6 +147,49 @@ public class RotationService extends Service {
             prefs.edit().putInt(KEY_CURRENT_ROTATION, rotation).apply();
         }
         return autoOff && rotationSet;
+    }
+
+    private void startAutoOrientationListener() {
+        orientationListener = new OrientationEventListener(this) {
+            @Override public void onOrientationChanged(int orientation) {
+                if (orientation == ORIENTATION_UNKNOWN || !MODE_AUTO.equals(activeMode)) return;
+
+                int difference = Math.abs(orientation - REVERSE_PORTRAIT_CENTER);
+                difference = Math.min(difference, 360 - difference);
+
+                if (!reversePortraitOverride && difference <= REVERSE_PORTRAIT_ENTER) {
+                    // Android's normal auto-rotate policy commonly excludes 180-degree portrait.
+                    // Temporarily force only this quadrant, retaining native auto-rotation elsewhere.
+                    boolean rotationSet = Settings.System.putInt(getContentResolver(),
+                            Settings.System.USER_ROTATION, Surface.ROTATION_180);
+                    boolean autoOff = Settings.System.putInt(getContentResolver(),
+                            Settings.System.ACCELEROMETER_ROTATION, 0);
+                    if (rotationSet && autoOff) {
+                        reversePortraitOverride = true;
+                        prefs.edit().putInt(KEY_CURRENT_ROTATION, Surface.ROTATION_180).apply();
+                    }
+                } else if (reversePortraitOverride && difference > REVERSE_PORTRAIT_EXIT) {
+                    // Hand control back to Android's sensor rotation for portrait/landscape.
+                    if (Settings.System.putInt(getContentResolver(),
+                            Settings.System.ACCELEROMETER_ROTATION, 1)) {
+                        reversePortraitOverride = false;
+                    }
+                }
+            }
+        };
+
+        if (orientationListener.canDetectOrientation()) {
+            orientationListener.enable();
+        } else {
+            orientationListener = null;
+        }
+    }
+
+    private void stopOrientationListener() {
+        if (orientationListener != null) {
+            orientationListener.disable();
+            orientationListener = null;
+        }
     }
 
     private boolean saveOriginalSettings() {
@@ -203,12 +255,17 @@ public class RotationService extends Service {
 
     private void refreshQuickSettingsTile() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            TileService.requestListeningState(this,
-                    new ComponentName(this, RotationTileService.class));
+            try {
+                TileService.requestListeningState(this,
+                        new ComponentName(this, RotationTileService.class));
+            } catch (RuntimeException ignored) {
+                // The tile can still refresh the next time Quick Settings is opened.
+            }
         }
     }
 
     @Override public void onDestroy() {
+        stopOrientationListener();
         restoreOriginalSettings();
         prefs.edit().putBoolean(KEY_ACTIVE, false).apply();
         refreshQuickSettingsTile();
