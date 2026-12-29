@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -21,7 +22,9 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private TextView statusText;
     private TextView permissionText;
+    private TextView selectedModeText;
     private SharedPreferences prefs;
+    private String selectedMode = RotationService.MODE_AUTO;
 
     private final int bg = Color.rgb(12, 15, 25);
     private final int surface = Color.rgb(25, 31, 45);
@@ -33,6 +36,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences(RotationService.PREFS, MODE_PRIVATE);
+        selectedMode = prefs.getString(RotationService.KEY_MODE, RotationService.MODE_AUTO);
         buildUi();
     }
 
@@ -47,25 +51,23 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(22), dp(30), dp(22), dp(26));
+        root.setPadding(dp(22), dp(28), dp(22), dp(24));
         root.setBackgroundColor(bg);
-        root.setClipChildren(false);
-        root.setClipToPadding(false);
         scroll.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(this);
         title.setText("Rotation Controller");
         title.setTextColor(text);
-        title.setTextSize(25);
+        title.setTextSize(24);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
         root.addView(title, matchWrap());
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Automatic screen orientation");
+        subtitle.setText("Control orientation across your device");
         subtitle.setTextColor(muted);
-        subtitle.setTextSize(14);
+        subtitle.setTextSize(13);
         subtitle.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams sub = matchWrap();
         sub.topMargin = dp(4);
@@ -74,23 +76,24 @@ public class MainActivity extends Activity {
         LinearLayout statusCard = new LinearLayout(this);
         statusCard.setOrientation(LinearLayout.VERTICAL);
         statusCard.setGravity(Gravity.CENTER);
-        statusCard.setPadding(dp(16), dp(16), dp(16), dp(16));
+        statusCard.setPadding(dp(15), dp(15), dp(15), dp(15));
         statusCard.setBackground(rounded(surface, 14));
         LinearLayout.LayoutParams statusParams = matchWrap();
-        statusParams.topMargin = dp(24);
+        statusParams.topMargin = dp(22);
         statusParams.bottomMargin = dp(18);
         root.addView(statusCard, statusParams);
 
         statusText = new TextView(this);
         statusText.setTextColor(text);
-        statusText.setTextSize(18);
+        statusText.setTextSize(17);
         statusText.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         statusText.setGravity(Gravity.CENTER);
         statusCard.addView(statusText, matchWrap());
 
         permissionText = detailText();
+        permissionText.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams permissionParams = matchWrap();
-        permissionParams.topMargin = dp(9);
+        permissionParams.topMargin = dp(8);
         statusCard.addView(permissionText, permissionParams);
 
         TextView permissionButton = button("Grant system settings access",
@@ -98,22 +101,41 @@ public class MainActivity extends Activity {
         permissionButton.setOnClickListener(v -> openWriteSettings());
         root.addView(permissionButton, buttonParams(0));
 
+        TextView modeHeading = sectionHeading("ORIENTATION MODE");
+        LinearLayout.LayoutParams headingParams = matchWrap();
+        headingParams.topMargin = dp(24);
+        headingParams.bottomMargin = dp(9);
+        root.addView(modeHeading, headingParams);
+
+        addModeRow(root, new String[]{"Auto", "Portrait"},
+                new String[]{RotationService.MODE_AUTO, RotationService.MODE_PORTRAIT});
+        addModeRow(root, new String[]{"Reverse portrait", "Landscape"},
+                new String[]{RotationService.MODE_REVERSE_PORTRAIT, RotationService.MODE_LANDSCAPE});
+        addModeRow(root, new String[]{"Reverse landscape"},
+                new String[]{RotationService.MODE_REVERSE_LANDSCAPE});
+
+        selectedModeText = detailText();
+        selectedModeText.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams selectedParams = matchWrap();
+        selectedParams.topMargin = dp(10);
+        root.addView(selectedModeText, selectedParams);
+
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams actionsParams = matchWrap();
-        actionsParams.topMargin = dp(10);
+        actionsParams.topMargin = dp(16);
         root.addView(actions, actionsParams);
 
-        TextView start = button("Start rotation", accent, accent, Color.WHITE, true);
-        start.setOnClickListener(v -> startRotation());
-        LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        startParams.rightMargin = dp(5);
-        actions.addView(start, startParams);
+        TextView apply = button("Apply mode", accent, accent, Color.WHITE, true);
+        apply.setOnClickListener(v -> applySelectedMode());
+        LinearLayout.LayoutParams applyParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        applyParams.rightMargin = dp(5);
+        actions.addView(apply, applyParams);
 
         TextView stop = button("Stop", surface, outline, text, false);
         stop.setOnClickListener(v -> {
-            stopService(new Intent(this, RotationService.class));
+            RotationService.stop(this);
             statusText.setText("Stopping…");
             statusText.postDelayed(this::refreshStatus, 700);
         });
@@ -121,38 +143,86 @@ public class MainActivity extends Activity {
         stopParams.leftMargin = dp(5);
         actions.addView(stop, stopParams);
 
-        TextView sectionLabel = new TextView(this);
-        sectionLabel.setText("ROTATION BEHAVIOUR");
-        sectionLabel.setTextColor(muted);
-        sectionLabel.setTextSize(11);
-        sectionLabel.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        LinearLayout.LayoutParams labelParams = matchWrap();
-        labelParams.topMargin = dp(26);
-        labelParams.bottomMargin = dp(7);
-        root.addView(sectionLabel, labelParams);
+        TextView quickTitle = sectionHeading("QUICK SETTINGS");
+        LinearLayout.LayoutParams quickTitleParams = matchWrap();
+        quickTitleParams.topMargin = dp(24);
+        quickTitleParams.bottomMargin = dp(7);
+        root.addView(quickTitle, quickTitleParams);
 
-        TextView explanation = detailText();
-        explanation.setGravity(Gravity.START);
-        explanation.setText("Follows the phone's physical orientation in portrait, reverse portrait and both landscape directions while the service is running.");
-        root.addView(explanation, matchWrap());
+        TextView quickInfo = detailText();
+        quickInfo.setText("Add the Rotation Controller tile from your phone's Quick Settings edit screen. Tap it to start or stop Auto rotation without opening this app.");
+        root.addView(quickInfo, matchWrap());
 
-        TextView homeLabel = new TextView(this);
-        homeLabel.setText("HOME SCREEN");
-        homeLabel.setTextColor(muted);
-        homeLabel.setTextSize(11);
-        homeLabel.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        LinearLayout.LayoutParams homeLabelParams = matchWrap();
-        homeLabelParams.topMargin = dp(20);
-        homeLabelParams.bottomMargin = dp(7);
-        root.addView(homeLabel, homeLabelParams);
+        TextView homeTitle = sectionHeading("WHOLE-DEVICE ROTATION");
+        LinearLayout.LayoutParams homeTitleParams = matchWrap();
+        homeTitleParams.topMargin = dp(20);
+        homeTitleParams.bottomMargin = dp(7);
+        root.addView(homeTitle, homeTitleParams);
 
         TextView homeInfo = detailText();
-        homeInfo.setGravity(Gravity.START);
-        homeInfo.setText("Some MIUI launcher versions lock the home screen to portrait. Android does not let a normal app override that lock. To rotate the home screen, enable a landscape option in your launcher (if available) or use a launcher that supports automatic rotation. Some protected system screens may still remain portrait.");
+        homeInfo.setText("Auto mode turns Android's global sensor auto-rotate setting ON and lets Android manage orientation. This is deliberately different from manually forcing USER_ROTATION, which can stop some MIUI launchers from rotating. Fixed modes turn auto-rotate OFF and apply the selected display rotation. Individual apps or MIUI may still impose device-specific restrictions.");
         root.addView(homeInfo, matchWrap());
 
         setContentView(scroll);
+        refreshModeSelection();
         refreshStatus();
+    }
+
+    private void addModeRow(LinearLayout root, String[] labels, String[] modes) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowParams = matchWrap();
+        rowParams.bottomMargin = dp(8);
+        root.addView(row, rowParams);
+        for (int i = 0; i < labels.length; i++) {
+            final String mode = modes[i];
+            TextView item = button(labels[i], surface, outline, text, false);
+            item.setTextSize(12);
+            item.setOnClickListener(v -> {
+                selectedMode = mode;
+                refreshModeSelection();
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            if (i > 0) p.leftMargin = dp(6);
+            row.addView(item, p);
+            item.setTag("mode:" + mode);
+        }
+    }
+
+    private void refreshModeSelection() {
+        if (selectedModeText != null) {
+            selectedModeText.setText("Selected: " + RotationService.labelForMode(selectedMode));
+        }
+        updateModeButtons(getWindow().getDecorView());
+    }
+
+    private void updateModeButtons(View view) {
+        if (view instanceof TextView && view.getTag() instanceof String) {
+            String tag = (String) view.getTag();
+            if (tag.startsWith("mode:")) {
+                boolean selected = tag.substring(5).equals(selectedMode);
+                ((TextView) view).setBackground(new RippleDrawable(
+                        ColorStateList.valueOf(Color.argb(35, 255, 255, 255)),
+                        rounded(selected ? accent : surface, 11), null));
+                ((TextView) view).setTextColor(selected ? Color.WHITE : text);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                updateModeButtons(group.getChildAt(i));
+            }
+        }
+    }
+
+    private void applySelectedMode() {
+        if (!Settings.System.canWrite(this)) {
+            openWriteSettings();
+            return;
+        }
+        RotationService.setMode(this, selectedMode);
+        statusText.setText("Applying " + RotationService.labelForMode(selectedMode) + "…");
+        statusText.postDelayed(this::refreshStatus, 900);
     }
 
     private GradientDrawable rounded(int color, int radiusDp) {
@@ -165,9 +235,18 @@ public class MainActivity extends Activity {
     private TextView detailText() {
         TextView view = new TextView(this);
         view.setTextColor(muted);
-        view.setTextSize(13);
+        view.setTextSize(12);
         view.setLineSpacing(dp(3), 1f);
         view.setIncludeFontPadding(true);
+        return view;
+    }
+
+    private TextView sectionHeading(String label) {
+        TextView view = new TextView(this);
+        view.setText(label);
+        view.setTextColor(muted);
+        view.setTextSize(10);
+        view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return view;
     }
 
@@ -178,7 +257,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout.LayoutParams buttonParams(int topMarginDp) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
         p.topMargin = dp(topMarginDp);
         return p;
     }
@@ -187,12 +266,12 @@ public class MainActivity extends Activity {
         TextView view = new TextView(this);
         view.setText(label);
         view.setTextColor(foreground);
-        view.setTextSize(14);
+        view.setTextSize(13);
         view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         view.setGravity(Gravity.CENTER);
         view.setIncludeFontPadding(true);
-        view.setPadding(dp(10), dp(8), dp(10), dp(8));
-        view.setMinHeight(dp(48));
+        view.setPadding(dp(8), dp(7), dp(8), dp(7));
+        view.setMinHeight(dp(46));
         view.setClickable(true);
         view.setFocusable(true);
         GradientDrawable shape = rounded(fill, 11);
@@ -203,18 +282,6 @@ public class MainActivity extends Activity {
         return view;
     }
 
-    private void startRotation() {
-        if (!Settings.System.canWrite(this)) {
-            openWriteSettings();
-            return;
-        }
-        Intent service = new Intent(this, RotationService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service);
-        else startService(service);
-        statusText.setText("Starting…");
-        statusText.postDelayed(this::refreshStatus, 900);
-    }
-
     private void openWriteSettings() {
         Intent intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
                 Uri.parse("package:" + getPackageName()));
@@ -223,10 +290,14 @@ public class MainActivity extends Activity {
 
     private void refreshStatus() {
         boolean active = prefs.getBoolean(RotationService.KEY_ACTIVE, false);
-        statusText.setText(active ? "●  Rotation active" : "○  Rotation inactive");
+        String mode = prefs.getString(RotationService.KEY_MODE, RotationService.MODE_AUTO);
+        statusText.setText(active ? "●  " + RotationService.labelForMode(mode)
+                : "○  Rotation inactive");
         statusText.setTextColor(active ? Color.rgb(112, 220, 160) : text);
-        permissionText.setText("System settings access  ·  " +
-                (Settings.System.canWrite(this) ? "Granted" : "Not granted"));
+        permissionText.setText("System settings access  ·  "
+                + (Settings.System.canWrite(this) ? "Granted" : "Not granted"));
+        selectedMode = mode;
+        refreshModeSelection();
     }
 
     @Override protected void onResume() {
