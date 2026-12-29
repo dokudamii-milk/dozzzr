@@ -70,8 +70,10 @@ public class RotationService extends Service {
 
     static void updateLauncherIcon(Context context, boolean active) {
         PackageManager pm = context.getPackageManager();
-        ComponentName inactive = new ComponentName(context, LauncherInactive.class);
-        ComponentName running = new ComponentName(context, LauncherActive.class);
+        ComponentName inactive = new ComponentName(context,
+                context.getPackageName() + ".LauncherInactive");
+        ComponentName running = new ComponentName(context,
+                context.getPackageName() + ".LauncherActive");
         int enabled = PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
         int disabled = PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
         try {
