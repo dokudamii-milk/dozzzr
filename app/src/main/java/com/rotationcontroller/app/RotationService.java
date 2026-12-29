@@ -44,7 +44,10 @@ public class RotationService extends Service {
         }
 
         startNotification();
-        saveOriginalSettings();
+        if (!saveOriginalSettings()) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
 
         boolean rotationLocked = Settings.System.putInt(
                 getContentResolver(),
@@ -92,9 +95,9 @@ public class RotationService extends Service {
         return difference <= ORIENTATION_HYSTERESIS_DEGREES;
     }
 
-    private void saveOriginalSettings() {
+    private boolean saveOriginalSettings() {
         if (prefs.getBoolean("original_saved", false)) {
-            return;
+            return true;
         }
 
         int originalAuto = Settings.System.getInt(
@@ -109,7 +112,7 @@ public class RotationService extends Service {
         );
 
         // Persist the snapshot before changing either system setting.
-        prefs.edit()
+        return prefs.edit()
                 .putInt("original_auto", originalAuto)
                 .putInt("original_rotation", originalRotation)
                 .putBoolean("original_saved", true)
