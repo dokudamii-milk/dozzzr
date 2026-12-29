@@ -1,5 +1,6 @@
 package com.rotationcontroller.app;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
@@ -11,6 +12,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -26,6 +28,8 @@ public class MainActivity extends Activity {
     private TextView statusText;
     private TextView permissionText;
     private TextView permissionButton;
+    private TextView accessibilityText;
+    private TextView accessibilityButton;
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -69,7 +73,6 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(0);
         buildUi();
     }
 
@@ -86,7 +89,6 @@ public class MainActivity extends Activity {
         TextView title = label("Rotation Controller", 26, WHITE);
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title, new LinearLayout.LayoutParams(-1, dp(48)));
-
         root.addView(label("Automatic screen orientation", 14, MUTED));
         space(root, 25);
 
@@ -150,6 +152,28 @@ public class MainActivity extends Activity {
         permissionButton.setOnClickListener(v -> openPermissionSettings());
         permissionCard.addView(permissionButton);
 
+        space(root, 15);
+        LinearLayout accessibilityCard = new LinearLayout(this);
+        accessibilityCard.setOrientation(LinearLayout.VERTICAL);
+        accessibilityCard.setPadding(dp(15), dp(16), dp(15), dp(16));
+        accessibilityCard.setBackground(rounded(CARD, 16));
+        root.addView(accessibilityCard);
+
+        TextView accessibilityTitle = label("APP COMPATIBILITY", 13, WHITE);
+        accessibilityTitle.setGravity(Gravity.START);
+        accessibilityTitle.setTypeface(null, Typeface.BOLD);
+        accessibilityCard.addView(accessibilityTitle);
+        space(accessibilityCard, 9);
+
+        accessibilityText = label("", 12, MUTED);
+        accessibilityText.setGravity(Gravity.START);
+        accessibilityCard.addView(accessibilityText);
+        space(accessibilityCard, 12);
+
+        accessibilityButton = button("ENABLE COMPATIBILITY SERVICE", Color.rgb(48, 59, 80));
+        accessibilityButton.setOnClickListener(v -> openAccessibilitySettings());
+        accessibilityCard.addView(accessibilityButton);
+
         space(root, 22);
         TextView start = button("START AUTO SENSOR", BLUE);
         start.setOnClickListener(v -> startRotation());
@@ -162,7 +186,9 @@ public class MainActivity extends Activity {
 
         space(root, 23);
         TextView footer = label(
-                "Follows your phone's physical position.\nRuns in the background while enabled.",
+                "Follows your phone's physical position.\n" +
+                "Compatibility mode re-applies global rotation when apps change.\n" +
+                "Apps with their own orientation lock may still override it.",
                 12, MUTED);
         footer.setLineSpacing(dp(4), 1f);
         root.addView(footer);
@@ -196,16 +222,56 @@ public class MainActivity extends Activity {
         startActivity(i);
     }
 
+    private void openAccessibilitySettings() {
+        getSharedPreferences("rotation_controller", MODE_PRIVATE)
+                .edit().putBoolean("compatibility_enabled", true).apply();
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (Exception e) {
+            accessibilityText.setText("Open Android Settings > Accessibility manually.");
+        }
+    }
+
+    private boolean isCompatibilityServiceEnabled() {
+        AccessibilityManager manager =
+                (AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
+        if (manager == null) return false;
+
+        for (AccessibilityServiceInfo info :
+                manager.getEnabledAccessibilityServiceList(
+                        AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+            if (info.getResolveInfo() != null
+                    && info.getResolveInfo().serviceInfo != null
+                    && getPackageName().equals(
+                    info.getResolveInfo().serviceInfo.packageName)
+                    && RotationCompatibilityService.class.getName().equals(
+                    info.getResolveInfo().serviceInfo.name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void refreshStatus() {
         boolean active = getSharedPreferences("rotation_controller", MODE_PRIVATE)
                 .getBoolean("active", false);
         boolean allowed = Settings.System.canWrite(this);
+        boolean accessibilityEnabled = isCompatibilityServiceEnabled();
+
         statusText.setText(active ? "● ACTIVE" : "○ INACTIVE");
         statusText.setTextColor(active ? GREEN : WHITE);
+
         permissionText.setText(allowed
                 ? "✓ System settings permission granted"
                 : "System settings permission is required");
         permissionButton.setVisibility(allowed ? View.GONE : View.VISIBLE);
+
+        accessibilityText.setText(accessibilityEnabled
+                ? "✓ Foreground-app compatibility service enabled"
+                : "Optional: enable foreground-app compatibility monitoring");
+        accessibilityButton.setText(accessibilityEnabled
+                ? "ACCESSIBILITY SERVICE ENABLED"
+                : "ENABLE COMPATIBILITY SERVICE");
     }
 
     @Override
