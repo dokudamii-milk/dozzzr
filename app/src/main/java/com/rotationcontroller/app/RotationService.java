@@ -58,9 +58,8 @@ public class RotationService extends Service {
                 if (quadrant != lastQuadrant &&
                         (lastQuadrant == -1 || isNearCenter(orientation, quadrant))) {
                     lastQuadrant = quadrant;
-                    // Map the sensor's left/right landscape quadrants to the corresponding
-                    // display rotations. The landscape mapping is intentionally
-                    // mirrored from the previous build to correct Redmi 10 behaviour.
+                    // Redmi 10 test feedback: the previous build's landscape mapping
+                    // was still reversed, so invert the left/right mapping.
                     int surfaceRotation = mapSensorQuadrant(quadrant);
                     if (Settings.System.putInt(getContentResolver(),
                             Settings.System.USER_ROTATION, surfaceRotation)) {
@@ -83,9 +82,9 @@ public class RotationService extends Service {
     static int mapSensorQuadrant(int quadrant) {
         switch (quadrant & 3) {
             case 0: return Surface.ROTATION_0;
-            case 1: return Surface.ROTATION_90;
+            case 1: return Surface.ROTATION_270;
             case 2: return Surface.ROTATION_180;
-            default: return Surface.ROTATION_270;
+            default: return Surface.ROTATION_90;
         }
     }
 
