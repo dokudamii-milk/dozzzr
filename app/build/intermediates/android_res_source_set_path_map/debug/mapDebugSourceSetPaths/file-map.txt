@@ -1,0 +1,7 @@
+com.rotationcontroller.app-pngs-0 /workspaces/dozzzr/app/build/generated/res/pngs/debug
+com.rotationcontroller.app-updated_navigation_xml-1 /workspaces/dozzzr/app/build/generated/updated_navigation_xml/debug
+com.rotationcontroller.app-packageDebugResources-2 /workspaces/dozzzr/app/build/intermediates/incremental/debug/packageDebugResources/merged.dir
+com.rotationcontroller.app-packageDebugResources-3 /workspaces/dozzzr/app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
+com.rotationcontroller.app-debug-4 /workspaces/dozzzr/app/build/intermediates/merged_res/debug/mergeDebugResources
+com.rotationcontroller.app-debug-5 /workspaces/dozzzr/app/src/debug/res
+com.rotationcontroller.app-main-6 /workspaces/dozzzr/app/src/main/res
