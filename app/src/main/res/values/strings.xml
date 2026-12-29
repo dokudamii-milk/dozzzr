@@ -1,0 +1,3 @@
+<resources>
+    <string name="accessibility_service_description">Helps keep the selected screen rotation applied when apps or system windows change. It cannot override apps that explicitly lock their own orientation.</string>
+</resources>
