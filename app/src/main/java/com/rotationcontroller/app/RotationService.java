@@ -5,26 +5,60 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 import android.provider.Settings;
-import android.view.OrientationEventListener;
+import android.service.quicksettings.TileService;
 import android.view.Surface;
 
 public class RotationService extends Service {
     static final String PREFS = "rotation_controller";
     static final String KEY_ACTIVE = "active";
+    static final String KEY_MODE = "mode";
     static final String KEY_CURRENT_ROTATION = "current_rotation";
+
+    static final String MODE_AUTO = "auto";
+    static final String MODE_PORTRAIT = "portrait";
+    static final String MODE_REVERSE_PORTRAIT = "reverse_portrait";
+    static final String MODE_LANDSCAPE = "landscape";
+    static final String MODE_REVERSE_LANDSCAPE = "reverse_landscape";
+
+    static final String ACTION_SET_MODE = "com.rotationcontroller.app.SET_MODE";
+    static final String ACTION_STOP = "com.rotationcontroller.app.STOP";
+    static final String EXTRA_MODE = "mode";
+
     private static final String CHANNEL_ID = "rotation_service";
     private static final int NOTIFICATION_ID = 1001;
-    private static final int HYSTERESIS_DEGREES = 35;
 
-    private OrientationEventListener listener;
     private SharedPreferences prefs;
-    private int lastQuadrant = -1;
+    private String activeMode = MODE_AUTO;
+
+    static String labelForMode(String mode) {
+        if (MODE_PORTRAIT.equals(mode)) return "Portrait";
+        if (MODE_REVERSE_PORTRAIT.equals(mode)) return "Reverse portrait";
+        if (MODE_LANDSCAPE.equals(mode)) return "Landscape";
+        if (MODE_REVERSE_LANDSCAPE.equals(mode)) return "Reverse landscape";
+        return "Auto rotation";
+    }
+
+    static void setMode(android.content.Context context, String mode) {
+        Intent intent = new Intent(context, RotationService.class);
+        intent.setAction(ACTION_SET_MODE);
+        intent.putExtra(EXTRA_MODE, mode);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(intent);
+        } else {
+            context.startService(intent);
+        }
+    }
+
+    static void stop(android.content.Context context) {
+        context.stopService(new Intent(context, RotationService.class));
+    }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -33,66 +67,77 @@ public class RotationService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!Settings.System.canWrite(this)) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
-        if (listener != null) return START_STICKY;
 
-        startNotification();
+        if (!Settings.System.canWrite(this)) {
+            prefs.edit().putBoolean(KEY_ACTIVE, false).apply();
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+
         if (!saveOriginalSettings()) {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
 
-        if (!Settings.System.putInt(getContentResolver(),
-                Settings.System.ACCELEROMETER_ROTATION, 0)) {
+        String requested = intent == null ? null : intent.getStringExtra(EXTRA_MODE);
+        if (requested == null || !isValidMode(requested)) {
+            requested = prefs.getString(KEY_MODE, MODE_AUTO);
+        }
+        activeMode = requested;
+
+        if (!applyMode(activeMode)) {
+            prefs.edit().putBoolean(KEY_ACTIVE, false).apply();
             stopSelf(startId);
             return START_NOT_STICKY;
         }
 
-        listener = new OrientationEventListener(this) {
-            @Override public void onOrientationChanged(int orientation) {
-                if (orientation == ORIENTATION_UNKNOWN) return;
-                int quadrant = ((orientation + 45) / 90) % 4;
-                if (quadrant != lastQuadrant &&
-                        (lastQuadrant == -1 || isNearCenter(orientation, quadrant))) {
-                    lastQuadrant = quadrant;
-                    // Redmi 10 test feedback: the previous build's landscape mapping
-                    // was still reversed, so invert the left/right mapping.
-                    int surfaceRotation = mapSensorQuadrant(quadrant);
-                    if (Settings.System.putInt(getContentResolver(),
-                            Settings.System.USER_ROTATION, surfaceRotation)) {
-                        prefs.edit().putInt(KEY_CURRENT_ROTATION, surfaceRotation).apply();
-                    }
-                }
-            }
-        };
+        prefs.edit()
+                .putString(KEY_MODE, activeMode)
+                .putBoolean(KEY_ACTIVE, true)
+                .apply();
 
-        if (listener.canDetectOrientation()) {
-            listener.enable();
-            prefs.edit().putBoolean(KEY_ACTIVE, true).apply();
-        } else {
-            listener = null;
-            stopSelf(startId);
-        }
+        startNotification(activeMode);
+        refreshQuickSettingsTile();
         return START_STICKY;
     }
 
-    static int mapSensorQuadrant(int quadrant) {
-        switch (quadrant & 3) {
-            case 0: return Surface.ROTATION_0;
-            case 1: return Surface.ROTATION_270;
-            case 2: return Surface.ROTATION_180;
-            default: return Surface.ROTATION_90;
-        }
+    private boolean isValidMode(String mode) {
+        return MODE_AUTO.equals(mode) || MODE_PORTRAIT.equals(mode)
+                || MODE_REVERSE_PORTRAIT.equals(mode)
+                || MODE_LANDSCAPE.equals(mode) || MODE_REVERSE_LANDSCAPE.equals(mode);
     }
 
-    private boolean isNearCenter(int orientation, int quadrant) {
-        int center = quadrant * 90;
-        int difference = Math.abs(orientation - center);
-        difference = Math.min(difference, 360 - difference);
-        return difference <= HYSTERESIS_DEGREES;
+    private boolean applyMode(String mode) {
+        if (MODE_AUTO.equals(mode)) {
+            // Let Android's own display policy and sensor stack choose orientation.
+            // This is important on launchers that only rotate when global auto-rotate is ON.
+            return Settings.System.putInt(getContentResolver(),
+                    Settings.System.ACCELEROMETER_ROTATION, 1);
+        }
+
+        int rotation;
+        if (MODE_PORTRAIT.equals(mode)) {
+            rotation = Surface.ROTATION_0;
+        } else if (MODE_REVERSE_PORTRAIT.equals(mode)) {
+            rotation = Surface.ROTATION_180;
+        } else if (MODE_LANDSCAPE.equals(mode)) {
+            rotation = Surface.ROTATION_90;
+        } else {
+            rotation = Surface.ROTATION_270;
+        }
+
+        boolean autoOff = Settings.System.putInt(getContentResolver(),
+                Settings.System.ACCELEROMETER_ROTATION, 0);
+        boolean rotationSet = Settings.System.putInt(getContentResolver(),
+                Settings.System.USER_ROTATION, rotation);
+        if (rotationSet) {
+            prefs.edit().putInt(KEY_CURRENT_ROTATION, rotation).apply();
+        }
+        return autoOff && rotationSet;
     }
 
     private boolean saveOriginalSettings() {
@@ -107,8 +152,9 @@ public class RotationService extends Service {
     }
 
     private void restoreOriginalSettings() {
-        if (!prefs.getBoolean("original_saved", false) ||
-                !Settings.System.canWrite(this)) return;
+        if (!prefs.getBoolean("original_saved", false)
+                || !Settings.System.canWrite(this)) return;
+
         boolean rotationOk = Settings.System.putInt(getContentResolver(),
                 Settings.System.USER_ROTATION,
                 prefs.getInt("original_rotation", Surface.ROTATION_0));
@@ -124,19 +170,29 @@ public class RotationService extends Service {
     private void createNotificationChannel() {
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
                 "Rotation Controller", NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("Keeps the rotation controller running.");
+        channel.setDescription("Keeps the selected screen rotation mode active.");
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
 
-    private void startNotification() {
+    private void startNotification(String mode) {
         Intent open = new Intent(this, MainActivity.class);
         PendingIntent pending = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Intent stopIntent = new Intent(this, RotationService.class);
+        stopIntent.setAction(ACTION_STOP);
+        PendingIntent stopPending = PendingIntent.getService(this, 1, stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
         Notification notification = new Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle("Rotation Controller")
-                .setContentText("Following physical device orientation")
+                .setContentText("Mode: " + labelForMode(mode))
                 .setSmallIcon(android.R.drawable.ic_menu_rotate)
-                .setContentIntent(pending).setOngoing(true).build();
+                .setContentIntent(pending)
+                .addAction(android.R.drawable.ic_media_pause, "Stop", stopPending)
+                .setOngoing(true)
+                .build();
+
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIFICATION_ID, notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
@@ -145,13 +201,17 @@ public class RotationService extends Service {
         }
     }
 
-    @Override public void onDestroy() {
-        if (listener != null) {
-            listener.disable();
-            listener = null;
+    private void refreshQuickSettingsTile() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            TileService.requestListeningState(this,
+                    new ComponentName(this, RotationTileService.class));
         }
+    }
+
+    @Override public void onDestroy() {
         restoreOriginalSettings();
         prefs.edit().putBoolean(KEY_ACTIVE, false).apply();
+        refreshQuickSettingsTile();
         super.onDestroy();
     }
 
