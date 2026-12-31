@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Rotation Controller</string>
+    <string name="rotation_accessibility_description">Re-applies the selected global rotation when foreground apps change. This cannot override apps that explicitly lock their own orientation.</string>
+</resources>
